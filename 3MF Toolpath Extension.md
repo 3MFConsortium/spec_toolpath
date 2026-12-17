@@ -15,7 +15,7 @@
 
 | **Version** | 1.0 |
 | --- | --- |
-| **Status** | Release Candidate |
+| **Status** | Published |
 
 ## Table of Contents
 
@@ -178,11 +178,11 @@ The Toolpath Extension makes two additions to the core 3MF model document:
 1. A new resource type, **\<tp\:toolpathresource>**, is added to the core **CT_Resources** group. A toolpath resource collects the toolpath profiles, the per-layer references, and optional laser-source metadata for one fabrication process.
 2. An optional attribute, `tp:toolpathid`, is added to the core **\<build>** element. It selects which toolpath resource is to be used to fabricate the build (see [§4.6 Selecting a toolpath for the build](#46-selecting-a-toolpath-for-the-build)).
 
-No other core elements are modified. The relationship between the new and existing elements is illustrated below.
+No other core elements are modified. [Chapter 4](#chapter-4-toolpath-resource-xml-structure) describes the new resource.
 
 
 
-The formal schema deltas for **CT_Resources** and **\<build>** are given in [Appendix B.1](#appendix-b-3mf-xsd-schema).
+The formal schema deltas for **CT_Resources** and **\<build>** are given in [Appendix B.1](#b1-additions-to-core-types).
 
 
 # Chapter 2. Planar Toolpaths and 3-Axis to 6-Axis Deposition Toolpaths
@@ -218,7 +218,7 @@ Beyond planar systems, many additive processes now involve continuous motion in 
 
 - 3-axis toolpaths: Represented as spatial 3D polylines whose points carry a full `z` coordinate, so the tool position moves continuously in three dimensions. Used for freeform material deposition that follows non-planar paths (e.g. FFF or directed energy deposition), where the tool tip traces the deposited geometry directly. Tool orientation remains fixed; when orientation must also vary, a 6-axis toolpath is used instead.
 
-- 6-axis toolpaths: Represented as a 3 linear and 3 rotational values per point. This is required in robotic or multi-DOF systems where tool orientation is dynamically controlled (e.g., Directed Energy Deposition with a robot arm).
+- 6-axis toolpaths: Represented as a position (`x`, `y`, `z`) and an orientation quaternion (`i`, `j`, `k`, `w`) per point, giving three translational and three rotational degrees of freedom. This is required in robotic or multi-DOF systems where tool orientation is dynamically controlled (e.g., Directed Energy Deposition with a robot arm).
 
 Each axis mode introduces increasing geometric and processing complexity but allows for:
 
@@ -230,7 +230,7 @@ Each axis mode introduces increasing geometric and processing complexity but all
 
 - Support for rotating or tilting buildplates, recoaters, or tool heads
 
-3MF supports both representations under the same <toolpathlayers> construct, allowing for a consistent approach to synchronization, metadata assignment, and profile referencing.
+3MF supports both representations under the same \<toolpathlayers\> construct, allowing for a consistent approach to synchronization, metadata assignment, and profile referencing.
 
 
 ## 2.3 Machine specific profile codecs
@@ -301,7 +301,7 @@ Each layer file contains geometry segments (e.g., loops, polylines, hatches) as 
 
 Each layer XML part is referenced via an explicit OPC relationship from the model part that contains the embedded **\<tp\:toolpathresource>**. The toolpath resource is a resource element inside the core 3MF model document.
 
-> **Note — scope of the "model".** For historic reasons the 3MF Core Specification names the root 3D payload part the *model* (e.g. stored in `/3D/3dmodels.model`). In OPC packages the file name itself is not significant; the package structure is defined by relationships. Despite the name, this part is a container whose scope depends on context: it MAY describe a single part, a multi-part assembly, or a complete build-tray layout. In the toolpath context the generic and expected case is a **full tray assembly** — a layer describes the marking geometry for the entire build platform at a given Z, not for one part in isolation. Individual parts within that build are attributed through the optional per-segment `partid` reference (see [§1.1.1](#111-parts)), which binds regions of a layer back to the objects declared in the model. A layer therefore spans the whole build; `partid` is the mechanism that associates its geometry with individual parts.
+> **Note — scope of the "model".** For historic reasons the 3MF Core Specification names the root 3D payload part the *model* (e.g. stored in `/3D/3dmodel.model`). In OPC packages the file name itself is not significant; the package structure is defined by relationships. Despite the name, this part is a container whose scope depends on context: it MAY describe a single part, a multi-part assembly, or a complete build-tray layout. In the toolpath context the generic and expected case is a **full tray assembly** — a layer describes the marking geometry for the entire build platform (at a given Z for planar toolpaths), not for one part in isolation. Individual parts within that build are attributed through the per-segment `partid` reference (see [§1.1.1](#111-parts)), which binds regions of a layer, via the **\<part>** elements of that layer, back to the build items declared in the model. A layer therefore spans the whole build; `partid` is the mechanism that associates its geometry with individual parts.
 
 The OPC relationship type used to bind the model part containing a **\<tp\:toolpathresource>** to each of its layer parts is:
 
@@ -361,7 +361,7 @@ Element **\<tp:toolpathprofile>**
 | laserfocus   | **ST\_Number** | optional   | lpbf  | Laser processes: Offset for the focal plane of the laser in mm. Positive means above the powder bed. |
 | spotradius | **ST\_PositiveNumber** | optional  |  lpbf | Laser processes: Radius of the laser spot in mm. |
 | laserindex | **ST\_NonNegativeInteger** | optional  |  lpbf | Laser processes: index of the laser to be used. It selects a laser and MUST NOT be targeted by a **\<tp\:modifier>**, as it is not a modulatable numeric attribute. If absent on a segment, this value applies; if that is also absent, the **\<tp\:lasersources>** `default` applies (see [§4.5 Laser Sources](#45-laser-sources)). The resolved index MUST reference a declared **\<tp\:lasersource>**. |
-| depositionspeed   | **ST\_PositiveNumber** | optional   | deposition | Deposition processes: speed at which the deposition head while extruding, measured in mm/s |
+| depositionspeed   | **ST\_PositiveNumber** | optional   | deposition | Deposition processes: speed at which the deposition head moves while extruding, measured in mm/s |
 | beadwidth   | **ST\_PositiveNumber** | optional   | deposition | Deposition processes: Width of the deposited material. (approximated cross section) |
 | beadheight   | **ST\_PositiveNumber** | optional   | deposition | Deposition processes: Height of the deposited material. (approximated cross section) |
 | prewaittime | **ST\_PositiveNumber** | optional  |   | All processes: additional wait time before the segment in microseconds. If used with overrides, the value of the first segment point MUST be used. |
@@ -382,7 +382,7 @@ Element **\<tp\:modifier>**
 
 ### Overview and rationale
 
-Base process parameters are carried by **\<tp\:toolpathprofile>** elements, analogous to the parameter sets of many established proprietary machine formats. Modifiers add a controlled way to vary *one* or *several* numeric profile attribute along or across the geometry of a layer — for example, a per-hatch laser-power modulation — **without** embedding raw machine values (such as absolute watts) deep inside the layer data. Embedding such values directly would make it very hard for a machine to verify at load time whether it can actually build the file.
+Base process parameters are carried by **\<tp\:toolpathprofile>** elements, analogous to the parameter sets of many established proprietary machine formats. Modifiers add a controlled way to vary *one* or *several* numeric profile attributes along or across the geometry of a layer — for example, a per-hatch laser-power modulation — **without** embedding raw machine values (such as absolute watts) deep inside the layer data. Embedding such values directly would make it very hard for a machine to verify at load time whether it can actually build the file.
 
 Modifiers therefore introduce an **indirection**. Instead of writing an absolute value on each geometry element, the profile declares a modifier that maps the normalized interval [0, 1] onto a concrete value range [`minvalue`, `maxvalue`]. Each geometry element then carries only a dimensionless factor in [0, 1] (named `e`, `f`, `g`, or `h`). The value applied to an element is:
 
@@ -552,7 +552,7 @@ Element **\<tp\:toolpathdata>**
 
 The **\<tp\:toolpathdata>** container provides a safe, vendor-neutral place to embed *producer-generated metadata* about a toolpath. It is intended for provenance, slicer settings snapshots, QA annotations, simulation results, or workflow tags that do **not** alter the normative execution semantics of the toolpath unless the extension is marked as required.
 
-Child elements MUST be qualified with a namespace that is **not** any official 3MF Extension namespace (like core or production) . Producers MUST declare such namespaces at the **\<model>** element.
+Child elements MUST be qualified with a namespace that is **not** any official 3MF Extension namespace (like core or production). Producers MUST declare such namespaces at the **\<model>** element.
 
 Within **\<tp\:toolpathdata>**, each vendor (or workflow) **MAY** define an arbitrary, well-formed XML subtree (elements, attributes, text). Sibling subtrees from different namespaces may coexist.
 
@@ -572,7 +572,7 @@ To keep 3MF packages self-contained and deterministic, consumers and producers M
 
 * Producers MAY add any number of namespaced child elements under **\<tp\:toolpathdata>**.
 * If metadata is _essential_ to fabrication correctness, producers MUST expose it through a standardized extension or profile codec and MUST mark that extension as *required* at the **\<model>** level. If a metadata namespace is not required, the associated custom metadata alone MUST NOT be relied upon to change execution.
-* Producers SHOULD keep metadata concise and human-auditable (e.g., key–value elements or small trees), and SHOULD document their namespaces in a proper maintained specification document..
+* Producers SHOULD keep metadata concise and human-auditable (e.g., key–value elements or small trees), and SHOULD document their namespaces in a properly maintained specification document.
 
 #### Consumer requirements
 
@@ -1038,7 +1038,7 @@ Each point other than the first "closes" the line arriving from the preceding po
 
 #### Computing with the quaternion (informative)
 
-The formulas below make the two paragraphs above explicit. Throughout, a point's quaternion is `q = (i, j, k, w)` with vector part `(i, j, k)` and scalar part `w`, matching the attribute order on **\<point6d>**. This is the convention illustrated below: `q` rotates the world frame (X, Y, Z) into the local tool frame (x′, y′, z′).
+The formulas below make the two paragraphs above explicit. Throughout, a point's quaternion is `q = (i, j, k, w)` with vector part `(i, j, k)` and scalar part `w`, matching the attribute order on **\<point6d>**. This is the convention illustrated in the figure above: `q` rotates the world frame (X, Y, Z) into the local tool frame (x′, y′, z′).
 
 
 **1. Checking and restoring normalization.** The squared norm of a quaternion is
